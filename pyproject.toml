@@ -1,0 +1,20 @@
+[project]
+name = "dean"
+version = "0.1.0"
+description = "Static Python project dependency and inheritance analyzer with Mermaid export"
+authors = [
+    { name = "jake1104" },
+]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "rich>=13.0.0",
+]
+
+[project.scripts]
+dean = "dean.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
