@@ -19,12 +19,16 @@ def calculate_audit_score(analyzer):
             weighted_out[src] += 1
     
     for src, target_name in data["creates"]:
-        target_mod = analyzer.class_map.get(target_name)
-        if target_mod and target_mod != src: weighted_out[src] += 3
-            
+        v = analyzer.class_map.get(target_name)
+        mods = v if isinstance(v, (list, tuple, set)) else ([v] if v else [])
+        if any(m != src for m in mods): weighted_out[src] += 3
+
     for src, target_name in data["calls"]:
-        target_mod = analyzer.func_map.get(target_name) or analyzer.class_map.get(target_name)
-        if target_mod and target_mod != src: weighted_out[src] += 2
+        vf = analyzer.func_map.get(target_name)
+        vc = analyzer.class_map.get(target_name)
+        v = vf if vf is not None else vc
+        mods = list(v) if isinstance(v, (list, tuple, set)) else ([v] if v else [])
+        if any(m != src for m in mods): weighted_out[src] += 2
 
     centrality = calculate_centrality(analyzer)
     god_modules = []

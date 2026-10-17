@@ -27,6 +27,12 @@ class ProjectGraph:
             data (dict): The output from PythonProjectAnalyzer.analyze().
         """
         hierarchy = data.get("hierarchy", {})
+        self.nodes = {}
+        self.edges = []
+        if hasattr(self, "_label_index"):
+            delattr(self, "_label_index")
+        if hasattr(self, "_mod_index"):
+            delattr(self, "_mod_index")
         all_possible_edges = []
         all_possible_edges.extend([(s, d, "imports") for s, d in data["imports"]])
         all_possible_edges.extend([(s, d, "inherits") for s, d in data["inheritance"]])
@@ -49,43 +55,49 @@ class ProjectGraph:
         safe_id = self._safe_id(name if ntype == "module" else f"{module}_{name}")
         if safe_id not in self.nodes:
             self.nodes[safe_id] = {"label": name, "type": ntype, "module": module}
+            if hasattr(self, "_label_index"):
+                delattr(self, "_label_index")
         return safe_id
+
+    def _mod_lookup(self, hierarchy):
+        if not hasattr(self, "_mod_index") or self._mod_hier is not hierarchy:
+            idx = {}
+            for mod, content in hierarchy.items():
+                for c in content.get("classes", []):
+                    idx.setdefault(c, []).append((mod, "class"))
+                for fn in content.get("functions", []):
+                    idx.setdefault(fn, []).append((mod, "function"))
+            self._mod_index = idx
+            self._mod_hier = hierarchy
+        return self._mod_index
 
     def _build_depth_limited(self, all_edges, root_nodes, hierarchy):
         """Perform a breadth-first search to build a depth-limited graph."""
+        from collections import defaultdict
+        adj = defaultdict(list)
+        for s, d, r in all_edges:
+            adj[s].append((d, r))
         visited = set(root_nodes)
         frontier = set(root_nodes)
         current_depth = 0
+        lookup = self._mod_lookup(hierarchy)
         while frontier and current_depth < self.depth_limit:
             next_frontier = set()
-            for s, d, r in all_edges:
-                if s in frontier:
-                    mod_s = self._find_module(s, hierarchy)
-                    mod_d = self._find_module(d, hierarchy)
-                    self._add_node(s, self._detect_type(s, hierarchy), mod_s)
-                    self._add_node(d, self._detect_type(d, hierarchy), mod_d)
+            for s in frontier:
+                for d, r in adj.get(s, []):
+                    mod_s = s if s in hierarchy else (lookup.get(s, [(None, None)])[0][0] or "external")
+                    info_d = lookup.get(d)
+                    mod_d = d if d in hierarchy else (info_d[0][0] if info_d else "external")
+                    type_s = "module" if s in hierarchy else (lookup.get(s, [(None, "external")])[0][1])
+                    type_d = "module" if d in hierarchy else (info_d[0][1] if info_d else "external")
+                    self._add_node(s, type_s, mod_s)
+                    self._add_node(d, type_d, mod_d)
                     self.edges.append((s, d, r))
                     if d not in visited:
                         next_frontier.add(d)
             visited.update(next_frontier)
             frontier = next_frontier
             current_depth += 1
-
-    def _find_module(self, name, hierarchy):
-        """Find the module that contains a given identifier."""
-        if name in hierarchy: return name
-        for mod, content in hierarchy.items():
-            if name in content["classes"] or name in content["functions"]:
-                return mod
-        return "external"
-
-    def _detect_type(self, name, hierarchy):
-        """Detect the type (module, class, function) of a given identifier."""
-        if name in hierarchy: return "module"
-        for mod, content in hierarchy.items():
-            if name in content["classes"]: return "class"
-            if name in content["functions"]: return "function"
-        return "external"
 
     def _safe_id(self, name):
         """Convert a string into a safe Mermaid node/subgraph ID."""
@@ -265,8 +277,16 @@ class ProjectGraph:
 
     def _find_best_node_id(self, name):
         """Find the best node ID for a given name, prioritizing module nodes."""
-        matches = [(nid, info) for nid, info in self.nodes.items() if info["label"] == name]
-        if not matches: return None
-        matches.sort(key=lambda x: 0 if x[1]["type"] == "module" else 1)
-        return matches[0][0]
+        # Lazy label index: O(E*N) -> O(E)
+        if not hasattr(self, "_label_index"):
+            idx = {}
+            for nid, info in self.nodes.items():
+                idx.setdefault(info["label"], []).append((nid, info))
+            # sort once: modules first
+            for label, lst in idx.items():
+                lst.sort(key=lambda x: 0 if x[1]["type"] == "module" else 1)
+            self._label_index = idx
+        lst = self._label_index.get(name)
+        if not lst: return None
+        return lst[0][0]
 

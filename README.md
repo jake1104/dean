@@ -4,11 +4,39 @@
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue)]()
 [![License](https://img.shields.io/badge/license-MIT-green)]()
 [![Status](https://img.shields.io/badge/status-active-lightgrey)]()
+[![Version](https://img.shields.io/badge/version-0.1.1-blue)]()
 
 DEAN is a CLI tool for dependency analysis and architectural auditing in Python projects.
 It parses source code using the Python AST to extract structural relationships such as imports, inheritance, object creation, and function calls.
 
 Results can be exported as Mermaid graphs or summarized as structural metrics.
+
+---
+
+## What's New in v0.1.1
+
+Performance and accuracy overhaul. No CLI changes; all five commands work as before.
+
+**Performance**
+- Single-pass parsing: each file is read and parsed once, ASTs are reused by the analyzer.
+- Index-based resolution: module prefix sets and pre-sorted module lists replace per-import sorting and full-map scans.
+- Shared adjacency: SCC, centrality, and depth calculations reuse one cached adjacency structure.
+- Iterative graph algorithms: Tarjan SCC and max-depth no longer recurse, so deep dependency chains can't hit `RecursionError`.
+- Indexed graph lookups: node and module resolution in graph export is index-based instead of linear scans.
+- Reference point (300 modules, 900 imports): analyze ~2.4x faster, audit ~1.4x faster than v0.1.0.
+
+**Accuracy**
+- Same-name classes/functions in different modules are all tracked (previously only the last one survived).
+- Import aliases resolve before global name lookup, with `__init__` re-exports resolved to the defining module.
+- Relative imports (`from . import sibling`, `from .pkg import X`, `level > 1`) are resolved.
+- Internal-module matching is exact (`import os` no longer matches `os_utils`).
+- Removed reverse fan-out: `import dean` no longer creates edges to every `dean.*` submodule.
+- Fixed `import a.b` binding (top-level `a`, not `a.b`), so `a.b.c()` resolves correctly.
+- Dotted call/inheritance chains of any depth, `Generic[T]` bases, and `super()` handling.
+- Deduplicated edges.
+
+**Fixes**
+- Windows consoles using cp949 no longer crash on report output (stdout/stderr switched to UTF-8).
 
 ---
 
@@ -250,10 +278,11 @@ Measures structural stability based on dependency hierarchy depth.
 
 ## Design Notes
 
-- Static analysis using Python AST
+- Static analysis using Python AST (single parse per file, trees reused across passes)
 - No runtime execution required
 - Dynamic imports may not always be resolved
 - Designed for standard Python package layouts
+- Graph algorithms (SCC, max depth) are iterative, safe for deep dependency chains
 
 ---
 

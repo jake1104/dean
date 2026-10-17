@@ -35,6 +35,13 @@ def setup_logging(verbose: bool):
 
 def main():
     """Main entry point for the DEAN Suite."""
+    # Windows cp949 consoles crash on emoji output (rich legacy renderer);
+    # prefer UTF-8 so ✔/🔍/💀 glyphs print instead of raising UnicodeEncodeError.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser(
         description="DEAN: Dependency Explainer & Architectural Auditor",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,

@@ -1,6 +1,6 @@
 [project]
 name = "dean"
-version = "0.1.0"
+version = "0.1.1"
 description = "Static Python project dependency and inheritance analyzer with Mermaid export"
 authors = [
     { name = "jake1104" },
